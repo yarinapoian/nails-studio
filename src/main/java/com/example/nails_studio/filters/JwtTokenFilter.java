@@ -1,6 +1,6 @@
 package com.example.nails_studio.filters;
 
-import com.example.nails_studio.util.JwtUtil;
+import com.example.nails_studio.domain.util.JwtUtil;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
