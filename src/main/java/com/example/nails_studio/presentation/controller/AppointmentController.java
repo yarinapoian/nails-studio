@@ -1,14 +1,16 @@
 package com.example.nails_studio.presentation.controller;
 
-import com.example.nails_studio.application.usecase.appointments.CreateAppointmentUseCase;
-import com.example.nails_studio.application.usecase.appointments.DeleteAppointmentUseCase;
-import com.example.nails_studio.application.usecase.appointments.GetAppointmentUseCase;
-import com.example.nails_studio.application.usecase.appointments.UpdateAppointmentUseCase;
-import com.example.nails_studio.application.usecase.clients.GetClientUseCase;
-import com.example.nails_studio.application.usecase.services.GetServiceUseCase;
+import com.example.nails_studio.application.command.appointments.CreateAppointmentCommand;
+import com.example.nails_studio.application.command.appointments.DeleteAppointmentCommand;
+import com.example.nails_studio.application.command.appointments.UpdateAppointmentCommand;
+import com.example.nails_studio.application.command.appointments.handler.CreateAppointmentCommandHandler;
+import com.example.nails_studio.application.command.appointments.handler.DeleteAppointmentCommandHandler;
+import com.example.nails_studio.application.command.appointments.handler.UpdateAppointmentCommandHandler;
+import com.example.nails_studio.application.query.appointments.GetAllAppointmentsQuery;
+import com.example.nails_studio.application.query.appointments.GetAppointmentByIdQuery;
+import com.example.nails_studio.application.query.appointments.handler.GetAllAppointmentsQueryHandler;
+import com.example.nails_studio.application.query.appointments.handler.GetAppointmentByIdQueryHandler;
 import com.example.nails_studio.domain.model.Appointment;
-import com.example.nails_studio.domain.model.Client;
-import com.example.nails_studio.domain.model.Service;
 import com.example.nails_studio.presentation.dto.AppointmentDto;
 import com.example.nails_studio.presentation.mapper.AppointmentDtoMapper;
 import lombok.AllArgsConstructor;
@@ -17,43 +19,41 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Optional;
+import java.util.NoSuchElementException;
 import java.util.stream.Collectors;
 
 @RestController
 @AllArgsConstructor
 public class AppointmentController {
 
-    private final CreateAppointmentUseCase createAppointmentUseCase;
-    private final GetAppointmentUseCase getAppointmentUseCase;
-    private final UpdateAppointmentUseCase updateAppointmentUseCase;
-    private final DeleteAppointmentUseCase deleteAppointmentUseCase;
-    private final GetClientUseCase getClientUseCase;
-    private final GetServiceUseCase getServiceUseCase;
+    private final CreateAppointmentCommandHandler createAppointmentCommandHandler;
+    private final UpdateAppointmentCommandHandler updateAppointmentCommandHandler;
+    private final DeleteAppointmentCommandHandler deleteAppointmentCommandHandler;
+    private final GetAppointmentByIdQueryHandler getAppointmentByIdQueryHandler;
+    private final GetAllAppointmentsQueryHandler getAllAppointmentsQueryHandler;
     private final AppointmentDtoMapper appointmentDtoMapper;
 
     @PostMapping("/appointments")
     public ResponseEntity<AppointmentDto> createAppointment(@RequestBody AppointmentDto appointmentDto) {
-        Optional<Client> clientOptional = getClientUseCase.getClientById(appointmentDto.getClientId());
-        Optional<Service> serviceOptional = getServiceUseCase.getServiceById(appointmentDto.getServiceId());
-
-        if (clientOptional.isEmpty() || serviceOptional.isEmpty()) {
-            return new ResponseEntity<>(HttpStatus.BAD_REQUEST);
+        try {
+            CreateAppointmentCommand command = new CreateAppointmentCommand(
+                    appointmentDto.getClientId(),
+                    appointmentDto.getServiceId(),
+                    appointmentDto.getDateTime()
+            );
+            Appointment appointment = createAppointmentCommandHandler.handle(command);
+            return new ResponseEntity<>(appointmentDtoMapper.toDto(appointment), HttpStatus.CREATED);
+        } catch (NoSuchElementException e) {
+            return new ResponseEntity<>(null, HttpStatus.NOT_FOUND);
+        } catch (IllegalArgumentException e) {
+            return new ResponseEntity<>(null, HttpStatus.BAD_REQUEST);
         }
-
-        Appointment appointment = createAppointmentUseCase.createAppointment(
-                clientOptional.get(),
-                serviceOptional.get(),
-                appointmentDto.getDateTime(),
-                appointmentDto.getResponse(),
-                appointmentDto.getStatus()
-        );
-        return new ResponseEntity<>(appointmentDtoMapper.toDto(appointment), HttpStatus.CREATED);
     }
 
     @GetMapping("/appointments/{id}")
     public ResponseEntity<AppointmentDto> getAppointmentById(@PathVariable Long id) {
-        return getAppointmentUseCase.getAppointmentById(id)
+        GetAppointmentByIdQuery query = new GetAppointmentByIdQuery(id);
+        return getAppointmentByIdQueryHandler.handle(query)
                 .map(appointmentDtoMapper::toDto)
                 .map(appointmentDto -> new ResponseEntity<>(appointmentDto, HttpStatus.OK))
                 .orElse(new ResponseEntity<>(HttpStatus.NOT_FOUND));
@@ -61,7 +61,8 @@ public class AppointmentController {
 
     @GetMapping("/appointments")
     public ResponseEntity<List<AppointmentDto>> getAllAppointments() {
-        List<AppointmentDto> appointments = getAppointmentUseCase.getAllAppointments().stream()
+        GetAllAppointmentsQuery query = new GetAllAppointmentsQuery();
+        List<AppointmentDto> appointments = getAllAppointmentsQueryHandler.handle(query).stream()
                 .map(appointmentDtoMapper::toDto)
                 .collect(Collectors.toList());
         return new ResponseEntity<>(appointments, HttpStatus.OK);
@@ -69,29 +70,32 @@ public class AppointmentController {
 
     @PutMapping("/appointments/{id}")
     public ResponseEntity<AppointmentDto> updateAppointment(@PathVariable Long id, @RequestBody AppointmentDto appointmentDto) {
-        return getAppointmentUseCase.getAppointmentById(id)
-                .map(existingAppointment -> {
-                    Optional<Client> clientOptional = getClientUseCase.getClientById(appointmentDto.getClientId());
-                    Optional<Service> serviceOptional = getServiceUseCase.getServiceById(appointmentDto.getServiceId());
-
-                    if (clientOptional.isEmpty() || serviceOptional.isEmpty()) {
-                        return new ResponseEntity<AppointmentDto>(HttpStatus.BAD_REQUEST);
-                    }
-
-                    existingAppointment.setClient(clientOptional.get());
-                    existingAppointment.setService(serviceOptional.get());
-                    existingAppointment.setDateTime(appointmentDto.getDateTime());
-                    existingAppointment.setResponse(appointmentDto.getResponse());
-                    existingAppointment.setStatus(appointmentDto.getStatus());
-                    Appointment updatedAppointment = updateAppointmentUseCase.updateAppointment(existingAppointment);
-                    return new ResponseEntity<>(appointmentDtoMapper.toDto(updatedAppointment), HttpStatus.OK);
-                })
-                .orElse(new ResponseEntity<>(HttpStatus.NOT_FOUND));
+        try {
+            UpdateAppointmentCommand command = new UpdateAppointmentCommand(
+                    id,
+                    appointmentDto.getClientId(),
+                    appointmentDto.getServiceId(),
+                    appointmentDto.getDateTime(),
+                    appointmentDto.getResponse(),
+                    appointmentDto.getStatus()
+            );
+            Appointment updatedAppointment = updateAppointmentCommandHandler.handle(command);
+            return new ResponseEntity<>(appointmentDtoMapper.toDto(updatedAppointment), HttpStatus.OK);
+        } catch (NoSuchElementException e) {
+            return new ResponseEntity<>(null, HttpStatus.NOT_FOUND);
+        } catch (IllegalArgumentException e) {
+            return new ResponseEntity<>(null, HttpStatus.BAD_REQUEST);
+        }
     }
 
     @DeleteMapping("/appointments/{id}")
     public ResponseEntity<Void> deleteAppointment(@PathVariable Long id) {
-        deleteAppointmentUseCase.deleteAppointmentById(id);
-        return new ResponseEntity<>(HttpStatus.NO_CONTENT);
+        try {
+            DeleteAppointmentCommand command = new DeleteAppointmentCommand(id);
+            deleteAppointmentCommandHandler.handle(command);
+            return new ResponseEntity<>(HttpStatus.NO_CONTENT);
+        } catch (NoSuchElementException e) {
+            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+        }
     }
 }
