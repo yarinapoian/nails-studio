@@ -11,13 +11,19 @@ import com.example.nails_studio.domain.repository.FakeAppointmentRepository;
 import com.example.nails_studio.domain.repository.FakeClientRepository;
 import com.example.nails_studio.domain.repository.FakeServiceRepository;
 import com.example.nails_studio.domain.repository.FakeUserRepository;
+import com.example.nails_studio.event.AppointmentUpdatedEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDateTime;
 import java.util.NoSuchElementException;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 
 class UpdateAppointmentCommandHandlerTest {
 
@@ -25,6 +31,7 @@ class UpdateAppointmentCommandHandlerTest {
     private FakeClientRepository clientRepository;
     private FakeServiceRepository serviceRepository;
     private DomainFactory domainFactory;
+    private ApplicationEventPublisher eventPublisher;
     private UpdateAppointmentCommandHandler updateAppointmentCommandHandler;
 
     @BeforeEach
@@ -33,10 +40,12 @@ class UpdateAppointmentCommandHandlerTest {
         clientRepository = new FakeClientRepository();
         serviceRepository = new FakeServiceRepository();
         domainFactory = new DomainFactory(clientRepository, new FakeUserRepository());
+        eventPublisher = Mockito.mock(ApplicationEventPublisher.class);
         updateAppointmentCommandHandler = new UpdateAppointmentCommandHandler(
                 appointmentRepository,
                 clientRepository,
-                serviceRepository
+                serviceRepository,
+                eventPublisher
         );
     }
 
@@ -72,6 +81,12 @@ class UpdateAppointmentCommandHandlerTest {
         assertNotNull(foundAppointment);
         assertEquals(updatedResponse, foundAppointment.getResponse());
         assertEquals(updatedStatus, foundAppointment.getStatus());
+
+        ArgumentCaptor<AppointmentUpdatedEvent> eventCaptor = ArgumentCaptor.forClass(AppointmentUpdatedEvent.class);
+        verify(eventPublisher, times(1)).publishEvent(eventCaptor.capture());
+        AppointmentUpdatedEvent publishedEvent = eventCaptor.getValue();
+        assertEquals(updatedAppointment.getId(), publishedEvent.getAppointment().getId());
+        assertEquals(updatedAppointment.getStatus(), publishedEvent.getAppointment().getStatus());
     }
 
     @Test
@@ -94,6 +109,7 @@ class UpdateAppointmentCommandHandlerTest {
         assertThrows(NoSuchElementException.class, () -> {
             updateAppointmentCommandHandler.handle(command);
         });
+        Mockito.verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -118,6 +134,7 @@ class UpdateAppointmentCommandHandlerTest {
         assertThrows(NoSuchElementException.class, () -> {
             updateAppointmentCommandHandler.handle(command);
         });
+        Mockito.verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -142,6 +159,7 @@ class UpdateAppointmentCommandHandlerTest {
         assertThrows(NoSuchElementException.class, () -> {
             updateAppointmentCommandHandler.handle(command);
         });
+        Mockito.verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -166,5 +184,6 @@ class UpdateAppointmentCommandHandlerTest {
         assertThrows(IllegalArgumentException.class, () -> {
             updateAppointmentCommandHandler.handle(command);
         });
+        Mockito.verifyNoInteractions(eventPublisher);
     }
 }

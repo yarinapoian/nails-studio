@@ -9,6 +9,7 @@ import com.example.nails_studio.domain.repository.ClientRepository;
 import com.example.nails_studio.domain.repository.ServiceRepository;
 import com.example.nails_studio.domain.factory.DomainFactory;
 import com.example.nails_studio.domain.enums.AppointmentStatus;
+import com.example.nails_studio.notification.NotificationService;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -21,15 +22,18 @@ public class CreateAppointmentCommandHandler {
     private final ClientRepository clientRepository;
     private final ServiceRepository serviceRepository;
     private final DomainFactory domainFactory;
+    private final NotificationService notificationService;
 
     public CreateAppointmentCommandHandler(AppointmentRepository appointmentRepository,
                                            ClientRepository clientRepository,
                                            ServiceRepository serviceRepository,
-                                           DomainFactory domainFactory) {
+                                           DomainFactory domainFactory,
+                                           NotificationService notificationService) {
         this.appointmentRepository = appointmentRepository;
         this.clientRepository = clientRepository;
         this.serviceRepository = serviceRepository;
         this.domainFactory = domainFactory;
+        this.notificationService = notificationService;
     }
 
     public Appointment handle(CreateAppointmentCommand command) {
@@ -52,6 +56,9 @@ public class CreateAppointmentCommandHandler {
                 AppointmentStatus.PLANNED
         );
 
-        return appointmentRepository.save(appointment);
+        Appointment savedAppointment = appointmentRepository.save(appointment);
+        notificationService.sendAppointmentConfirmation(savedAppointment);
+
+        return savedAppointment;
     }
 }

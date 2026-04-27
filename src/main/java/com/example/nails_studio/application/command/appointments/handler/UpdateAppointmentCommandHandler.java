@@ -7,6 +7,8 @@ import com.example.nails_studio.domain.model.Service;
 import com.example.nails_studio.domain.repository.AppointmentRepository;
 import com.example.nails_studio.domain.repository.ClientRepository;
 import com.example.nails_studio.domain.repository.ServiceRepository;
+import com.example.nails_studio.event.AppointmentUpdatedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -18,13 +20,16 @@ public class UpdateAppointmentCommandHandler {
     private final AppointmentRepository appointmentRepository;
     private final ClientRepository clientRepository;
     private final ServiceRepository serviceRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public UpdateAppointmentCommandHandler(AppointmentRepository appointmentRepository,
                                            ClientRepository clientRepository,
-                                           ServiceRepository serviceRepository) {
+                                           ServiceRepository serviceRepository,
+                                           ApplicationEventPublisher eventPublisher) {
         this.appointmentRepository = appointmentRepository;
         this.clientRepository = clientRepository;
         this.serviceRepository = serviceRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     public Appointment handle(UpdateAppointmentCommand command) {
@@ -47,6 +52,10 @@ public class UpdateAppointmentCommandHandler {
         existingAppointment.setResponse(command.getResponse());
         existingAppointment.setStatus(command.getStatus());
 
-        return appointmentRepository.save(existingAppointment);
+        Appointment updatedAppointment = appointmentRepository.save(existingAppointment);
+
+        eventPublisher.publishEvent(new AppointmentUpdatedEvent(this, updatedAppointment));
+
+        return updatedAppointment;
     }
 }

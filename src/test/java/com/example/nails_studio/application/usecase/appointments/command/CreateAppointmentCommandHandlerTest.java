@@ -11,6 +11,8 @@ import com.example.nails_studio.domain.repository.FakeAppointmentRepository;
 import com.example.nails_studio.domain.repository.FakeClientRepository;
 import com.example.nails_studio.domain.repository.FakeServiceRepository;
 import com.example.nails_studio.domain.repository.FakeUserRepository;
+import com.example.nails_studio.notification.TestEmailSender;
+import com.example.nails_studio.notification.TestNotificationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -25,6 +27,8 @@ class CreateAppointmentCommandHandlerTest {
     private FakeClientRepository clientRepository;
     private FakeServiceRepository serviceRepository;
     private DomainFactory domainFactory;
+    private TestNotificationService notificationService;
+    private TestEmailSender emailSender;
     private CreateAppointmentCommandHandler createAppointmentCommandHandler;
 
     @BeforeEach
@@ -33,11 +37,14 @@ class CreateAppointmentCommandHandlerTest {
         clientRepository = new FakeClientRepository();
         serviceRepository = new FakeServiceRepository();
         domainFactory = new DomainFactory(clientRepository, new FakeUserRepository());
+        emailSender = new TestEmailSender();
+        notificationService = new TestNotificationService(emailSender);
         createAppointmentCommandHandler = new CreateAppointmentCommandHandler(
                 appointmentRepository,
                 clientRepository,
                 serviceRepository,
-                domainFactory
+                domainFactory,
+                notificationService
         );
     }
 
@@ -63,6 +70,10 @@ class CreateAppointmentCommandHandlerTest {
         Appointment foundAppointment = appointmentRepository.findById(createdAppointment.getId()).orElse(null);
         assertNotNull(foundAppointment);
         assertEquals(createdAppointment.getId(), foundAppointment.getId());
+
+        assertTrue(notificationService.sendAppointmentConfirmationCalled);
+        assertEquals(createdAppointment.getId(), notificationService.confirmedAppointment.getId());
+        assertTrue(emailSender.sendEmailCalled);
     }
 
     @Test
@@ -78,6 +89,8 @@ class CreateAppointmentCommandHandlerTest {
         assertThrows(IllegalArgumentException.class, () -> {
             createAppointmentCommandHandler.handle(command);
         });
+        assertFalse(notificationService.sendAppointmentConfirmationCalled);
+        assertFalse(emailSender.sendEmailCalled);
     }
 
     @Test
@@ -91,6 +104,8 @@ class CreateAppointmentCommandHandlerTest {
         assertThrows(NoSuchElementException.class, () -> {
             createAppointmentCommandHandler.handle(command);
         });
+        assertFalse(notificationService.sendAppointmentConfirmationCalled);
+        assertFalse(emailSender.sendEmailCalled);
     }
 
     @Test
@@ -104,5 +119,7 @@ class CreateAppointmentCommandHandlerTest {
         assertThrows(NoSuchElementException.class, () -> {
             createAppointmentCommandHandler.handle(command);
         });
+        assertFalse(notificationService.sendAppointmentConfirmationCalled);
+        assertFalse(emailSender.sendEmailCalled);
     }
 }
