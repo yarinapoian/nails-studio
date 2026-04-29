@@ -1,7 +1,7 @@
 package com.example.nails_studio.domain.repository;
 
-import com.example.nails_studio.domain.model.Studio;
-
+import com.example.nails_studio.modules.appointment.domain.model.Studio;
+import com.example.nails_studio.modules.appointment.domain.repository.StudioRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
